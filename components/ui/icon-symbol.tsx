@@ -18,6 +18,9 @@ const MAPPING = {
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',
+  'list.bullet': 'receipt',
+  'creditcard.fill': 'credit-card',
+  'person.crop.circle': 'person',
 } as IconMapping;
 
 /**
