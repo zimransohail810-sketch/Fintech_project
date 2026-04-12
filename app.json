@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "TapPayPK",
-    "slug": "TapPayPK",
+    "name": "TapPay PK",
+    "slug": "tappaypk",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -12,6 +12,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.tappaypk.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -43,6 +44,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "5a3c83d6-66d5-4d40-9cda-bb2d12faf271"
+      }
     }
   }
 }

@@ -1,6 +1,11 @@
-import { useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { TabHeader } from '@/components/tab-header';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useFocusEffect } from '@react-navigation/native';
+import { useRouter } from 'expo-router';
+import React, { useMemo } from 'react';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   Extrapolate,
   interpolate,
@@ -8,9 +13,8 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTransactions } from '../context/transactions';
 
 const GOLD = '#FFD700';
 const BG = '#0D0D0D';
@@ -22,12 +26,6 @@ const quickActions = [
   { key: 'topup', label: 'Top Up', icon: 'wallet-plus' },
 ];
 
-const transactions = [
-  { id: '1', merchant: 'Café 47', date: 'Mar 14', amount: -850.0, icon: 'coffee' },
-  { id: '2', merchant: 'Salary (UBL)', date: 'Mar 12', amount: 12500.0, icon: 'bank' },
-  { id: '3', merchant: 'Mobile Recharge', date: 'Mar 10', amount: -1200.0, icon: 'cellphone' },
-  { id: '4', merchant: 'Gift from Ali', date: 'Mar 08', amount: 2200.0, icon: 'gift' },
-];
 
 function formatAmount(amount: number) {
   const abs = Math.abs(amount);
@@ -35,7 +33,17 @@ function formatAmount(amount: number) {
   return `${amount < 0 ? '-' : ''}PKR ${formatted}`;
 }
 
-function CardFlip() {
+function maskCardNumber(cardNumber: string) {
+  const onlyDigits = cardNumber.replace(/\D/g, '');
+  const masked = onlyDigits.replace(/\d(?=\d{4})/g, '•');
+  return masked.match(/.{1,4}/g)?.join(' ') ?? masked;
+}
+
+function formatCardNumber(cardNumber: string) {
+  return cardNumber.replace(/\D/g, '').match(/.{1,4}/g)?.join(' ') ?? cardNumber;
+}
+
+function CardFlip({ balance, card, user }: { balance: number | null; card?: { bankName: string; cardNumber: string; cardHolder: string; expiry: string; type: string; color: string }; user: { name: string } | null }) {
   const rotate = useSharedValue(0);
 
   const frontStyle = useAnimatedStyle(() => {
@@ -64,6 +72,12 @@ function CardFlip() {
     rotate.value = withTiming(rotate.value >= 90 ? 0 : 180, { duration: 500 });
   };
 
+  const cardNumber = card?.cardNumber ?? '5214790132454291';
+  const maskedCardNumber = maskCardNumber(cardNumber);
+  const formattedCardNumber = formatCardNumber(cardNumber);
+  const cardHolder = card?.cardHolder ?? user?.name ?? 'Card Holder';
+  const expiry = card?.expiry ?? '12/29';
+
   return (
     <Pressable onPress={flip} style={styles.cardContainer}>
       <Animated.View style={[styles.card, styles.cardFront, frontStyle]}>
@@ -71,18 +85,20 @@ function CardFlip() {
           <ThemedText style={styles.cardLogo}>TapPay PK</ThemedText>
           <MaterialCommunityIcons name="flash" size={20} color={GOLD} />
         </View>
-        <ThemedText style={styles.cardBalance}>PKR 47,250.00</ThemedText>
-        <ThemedText style={styles.cardNumber}>•••• •••• •••• 4291</ThemedText>
-        <ThemedText style={styles.cardHolder}>Ahmed Khan</ThemedText>
+        <ThemedText style={styles.cardBalance}>
+          {balance !== null ? `PKR ${balance.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}` : 'Loading...'}
+        </ThemedText>
+        <ThemedText style={styles.cardNumber}>{maskedCardNumber}</ThemedText>
+        <ThemedText style={styles.cardHolder}>{cardHolder}</ThemedText>
       </Animated.View>
 
       <Animated.View style={[styles.card, styles.cardBack, backStyle]}>
         <ThemedText style={[styles.cardLabel, { marginTop: 16 }]}>Card Number</ThemedText>
-        <ThemedText style={styles.cardNumber}>5214 7901 3245 4291</ThemedText>
+        <ThemedText style={styles.cardNumber}>{formattedCardNumber}</ThemedText>
         <View style={styles.cardRow}>
           <View>
             <ThemedText style={styles.cardLabel}>Expiry</ThemedText>
-            <ThemedText style={styles.cardSmall}>12/29</ThemedText>
+            <ThemedText style={styles.cardSmall}>{expiry}</ThemedText>
           </View>
           <View>
             <ThemedText style={styles.cardLabel}>CVV</ThemedText>
@@ -95,58 +111,93 @@ function CardFlip() {
 }
 
 export default function HomeScreen() {
-  const transactionData = useMemo(() => transactions, []);
+  const router = useRouter();
+  const { transactions, balance, cards, user, refreshBalance, refreshTransactions } = useTransactions();
+  const transactionData = useMemo(() => transactions.slice(0, 4), [transactions]);
+  const currentCard = cards[0];
+  const insets = useSafeAreaInsets();
+
+  useFocusEffect(
+    React.useCallback(() => {
+      refreshBalance();
+      refreshTransactions();
+    }, [refreshBalance, refreshTransactions])
+  );
+
+  const handleQuickAction = (key: string) => {
+    switch (key) {
+      case 'tap':
+        router.push('/pay?tab=nfc');
+        break;
+      case 'scan':
+        router.push('/pay?tab=qr');
+        break;
+      case 'send':
+        router.push('/send-money');
+        break;
+      case 'topup':
+        router.push('/top-up');
+        break;
+    }
+  };
 
   return (
     <ThemedView style={styles.container}>
-      <View style={styles.headerRow}>
-        <View>
-          <ThemedText style={styles.greeting}>Good morning, Ahmed 👋</ThemedText>
-          <ThemedText style={styles.subGreeting}>Here’s your wallet overview</ThemedText>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: insets.bottom + 120 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <TabHeader />
+        <View style={styles.greetingRow}>
+          <ThemedText style={styles.greeting}>
+          Good morning, {user?.name?.split(' ')[0] ?? 'User'} 👋
+        </ThemedText>
+          <ThemedText style={styles.subGreeting}>Here&apos;s your wallet overview</ThemedText>
         </View>
-        <Pressable style={styles.bellButton}>
-          <MaterialCommunityIcons name="bell-ring" size={24} color={GOLD} />
-        </Pressable>
-      </View>
+        <View style={styles.content}>
+          <CardFlip balance={balance} card={currentCard} user={user} />
 
-      <CardFlip />
-
-      <View style={styles.actionsRow}>
-        {quickActions.map((action) => (
-          <View key={action.key} style={styles.actionItem}>
-            <View style={styles.actionIconBg}>
-              <MaterialCommunityIcons name={action.icon} size={22} color={BG} />
-            </View>
-            <ThemedText style={styles.actionLabel}>{action.label}</ThemedText>
+          <View style={styles.actionsRow}>
+            {quickActions.map((action) => (
+              <Pressable key={action.key} style={styles.actionItem} onPress={() => handleQuickAction(action.key)}>
+                <View style={styles.actionIconBg}>
+                  <MaterialCommunityIcons name={action.icon as any} size={22} color={BG} />
+                </View>
+                <ThemedText style={styles.actionLabel}>{action.label}</ThemedText>
+              </Pressable>
+            ))}
           </View>
-        ))}
-      </View>
 
-      <ThemedText style={styles.sectionTitle}>Recent transactions</ThemedText>
-      <FlatList
-        data={transactionData}
-        keyExtractor={(item) => item.id}
-        scrollEnabled={false}
-        renderItem={({ item }) => {
-          const isCredit = item.amount > 0;
-          return (
-            <View style={styles.txRow}>
-              <View style={styles.txLeft}>
-                <View style={styles.txIconBg}>
-                  <MaterialCommunityIcons name={item.icon} size={18} color={BG} />
+          <ThemedText style={styles.sectionTitle}>Recent transactions</ThemedText>
+          <FlatList
+            data={transactionData}
+            keyExtractor={(item) => item.id}
+            scrollEnabled={false}
+            renderItem={({ item }) => {
+              const isCredit = item.amount > 0;
+              return (
+                <View style={styles.txRow}>
+                  <View style={styles.txLeft}>
+                    <View style={styles.txIconBg}>
+                      <MaterialCommunityIcons name={item.icon as any} size={18} color={BG} />
+                    </View>
+                    <View>
+                      <ThemedText style={styles.txName}>{item.merchant}</ThemedText>
+                      <ThemedText style={styles.txDate}>{item.date}</ThemedText>
+                    </View>
+                  </View>
+                  <ThemedText style={[styles.txAmount, { color: isCredit ? '#4CD964' : '#FF375F' }]}>
+                    {formatAmount(item.amount)}
+                  </ThemedText>
                 </View>
-                <View>
-                  <ThemedText style={styles.txName}>{item.merchant}</ThemedText>
-                  <ThemedText style={styles.txDate}>{item.date}</ThemedText>
-                </View>
-              </View>
-              <ThemedText style={[styles.txAmount, { color: isCredit ? '#4CD964' : '#FF375F' }]}> 
-                {formatAmount(item.amount)}
-              </ThemedText>
-            </View>
-          );
-        }}
-      />
+              );
+            }}
+          />
+        </View>
+      </ScrollView>
     </ThemedView>
   );
 }
@@ -155,12 +206,15 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: BG,
-    padding: 24,
   },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  scrollContent: {
+    paddingHorizontal: 24,
+  },
+  content: {
+    paddingBottom: 24,
+  },
+  greetingRow: {
+    marginTop: 8,
     marginBottom: 24,
   },
   greeting: {
@@ -171,15 +225,6 @@ const styles = StyleSheet.create({
   subGreeting: {
     color: 'rgba(255,255,255,0.7)',
     marginTop: 4,
-  },
-  bellButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   cardContainer: {
     alignSelf: 'stretch',

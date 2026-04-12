@@ -1,85 +1,66 @@
-import { useMemo, useState } from 'react';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useFocusEffect } from '@react-navigation/native';
+import { useRouter } from 'expo-router';
+import React, { useMemo } from 'react';
 import {
+  Alert,
   FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { TabHeader } from '@/components/tab-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { useTransactions } from '../context/transactions';
 
 const BG = '#0D0D0D';
 const GOLD = '#FFD700';
 
-type CardItem = {
-  id: string;
-  bank: string;
-  masked: string;
-  holder: string;
-  expiry: string;
-  network: 'Visa' | 'Mastercard';
-  color: string;
-  contactlessEnabled: boolean;
-};
-
-const CARDS: CardItem[] = [
-  {
-    id: 'c1',
-    bank: 'HBL Debit',
-    masked: '•••• 4291',
-    holder: 'Ahmed Khan',
-    expiry: '12/27',
-    network: 'Visa',
-    color: '#2d2d2d',
-    contactlessEnabled: true,
-  },
-  {
-    id: 'c2',
-    bank: 'Meezan Bank',
-    masked: '•••• 8823',
-    holder: 'Ahmed Khan',
-    expiry: '12/27',
-    network: 'Mastercard',
-    color: '#1f3d30',
-    contactlessEnabled: true,
-  },
-  {
-    id: 'c3',
-    bank: 'Sadapay',
-    masked: '•••• 1174',
-    holder: 'Ahmed Khan',
-    expiry: '12/27',
-    network: 'Visa',
-    color: '#3d1f4f',
-    contactlessEnabled: false,
-  },
-];
-
 export default function CardsScreen() {
-  const [selectedCard, setSelectedCard] = useState(0);
-  const [cards, setCards] = useState(CARDS);
+  const router = useRouter();
+  const { cards, refreshCards, removeCard } = useTransactions();
 
-  const current = cards[selectedCard];
-
-  const toggleContactless = (index: number) => {
-    setCards((prev) =>
-      prev.map((card, i) =>
-        i === index ? { ...card, contactlessEnabled: !card.contactlessEnabled } : card
-      )
-    );
-  };
+  useFocusEffect(
+    React.useCallback(() => {
+      refreshCards()
+    }, [])
+  )
 
   const progress = useMemo(() => 23840 / 100000, []);
 
+  const handleRemoveCard = (cardId: string, bankName: string) => {
+    Alert.alert(
+      'Remove Card',
+      `Are you sure you want to remove your ${bankName} card?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await removeCard(cardId)
+              Alert.alert('Success', 'Card removed successfully')
+            } catch (error) {
+              console.error('Error removing card:', error)
+            }
+          }
+        }
+      ]
+    )
+  };
+
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText type="title" style={styles.header}>
-        My Cards
-      </ThemedText>
+    <SafeAreaView style={styles.safeArea}>
+      <TabHeader />
+      <ThemedView style={styles.container}>
+        <ThemedText type="title" style={styles.header}>
+          My Cards
+        </ThemedText>
 
       <View style={styles.carouselContainer}>
         <FlatList
@@ -89,25 +70,29 @@ export default function CardsScreen() {
           snapToInterval={280}
           decelerationRate="fast"
           showsHorizontalScrollIndicator={false}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => item._id}
           contentContainerStyle={styles.carousel}
-          onScroll={({ nativeEvent }) => {
-            const index = Math.round(nativeEvent.contentOffset.x / 280);
-            setSelectedCard(index);
-          }}
           renderItem={({ item }) => (
-            <View style={[styles.card, { backgroundColor: item.color }]}> 
+            <View style={[styles.card, { backgroundColor: item.color }]}>
               <View style={styles.cardHeader}>
-                <ThemedText style={styles.cardBank}>{item.bank}</ThemedText>
-                <ThemedText style={styles.cardNetwork}>{item.network}</ThemedText>
+                <ThemedText style={styles.cardBank}>{item.bankName} {item.type}</ThemedText>
+                <View style={styles.cardHeaderRight}>
+                  <MaterialCommunityIcons name="credit-card" size={20} color="#FFFFFF" />
+                  <Pressable
+                    style={styles.removeButton}
+                    onPress={() => handleRemoveCard(item._id, item.bankName)}
+                  >
+                    <MaterialCommunityIcons name="trash-can" size={18} color="#FF375F" />
+                  </Pressable>
+                </View>
               </View>
 
-              <ThemedText style={styles.cardNum}>{item.masked}</ThemedText>
+              <ThemedText style={styles.cardNum}>{item.cardNumber}</ThemedText>
 
               <View style={styles.cardFooter}>
                 <View>
                   <ThemedText style={styles.cardLabel}>Card holder</ThemedText>
-                  <ThemedText style={styles.cardValue}>{item.holder}</ThemedText>
+                  <ThemedText style={styles.cardValue}>{item.cardHolder}</ThemedText>
                 </View>
                 <View>
                   <ThemedText style={styles.cardLabel}>Expiry</ThemedText>
@@ -119,7 +104,8 @@ export default function CardsScreen() {
         />
       </View>
 
-      <Pressable style={styles.addButton}>
+
+      <Pressable style={styles.addButton} onPress={() => router.push('/add-card')}>
         <View style={styles.addIcon}>
           <MaterialCommunityIcons name="plus" size={22} color={BG} />
         </View>
@@ -141,22 +127,17 @@ export default function CardsScreen() {
         <View style={styles.progressBarBackground}>
           <View style={[styles.progressBarFill, { width: `${Math.min(progress * 100, 100)}%` }]} />
         </View>
-
-        <View style={styles.toggleRow}>
-          <ThemedText style={styles.toggleLabel}>Contactless payments</ThemedText>
-          <Switch
-            value={current.contactlessEnabled}
-            onValueChange={() => toggleContactless(selectedCard)}
-            thumbColor={current.contactlessEnabled ? GOLD : 'rgba(255,255,255,0.5)'}
-            trackColor={{ false: 'rgba(255,255,255,0.15)', true: 'rgba(255,215,0,0.35)' }}
-          />
-        </View>
       </ScrollView>
     </ThemedView>
+  </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: BG,
+  },
   container: {
     flex: 1,
     backgroundColor: BG,
@@ -188,6 +169,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  cardHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  removeButton: {
+    padding: 6,
   },
   cardBank: {
     color: '#FFFFFF',

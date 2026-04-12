@@ -3,6 +3,8 @@ import { useRouter } from 'expo-router';
 import {
   FlatList,
   ListRenderItem,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -47,14 +49,20 @@ export default function OnboardingScreen() {
   const flatListRef = useRef<FlatList<Slide>>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
-    const index = viewableItems[0]?.index;
-    if (typeof index === 'number') {
-      setActiveIndex(index);
+  const goToSlide = (index: number) => {
+    if (flatListRef.current) {
+      flatListRef.current.scrollToIndex({ index, animated: true });
     }
-  }).current;
+    setActiveIndex(index);
+  };
 
-  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const scrollPos = event.nativeEvent.contentOffset.x;
+    const newIndex = Math.round(scrollPos / width);
+    if (newIndex !== activeIndex) {
+      setActiveIndex(newIndex);
+    }
+  };
 
   const renderItem: ListRenderItem<Slide> = ({ item }) => (
     <View style={[styles.slide, { width }]}> 
@@ -78,26 +86,35 @@ export default function OnboardingScreen() {
         showsHorizontalScrollIndicator={false}
         keyExtractor={(item) => item.key}
         renderItem={renderItem}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={viewabilityConfig}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={onScroll}
+        decelerationRate="fast"
       />
 
       <View style={styles.dotsContainer}>
         {slides.map((_, index) => (
-          <View
+          <Pressable
             key={index}
-            style={[
-              styles.dot,
-              index === activeIndex && styles.activeDot,
-            ]}
-          />
+            onPress={() => goToSlide(index)}
+            style={styles.dotWrapper}
+          >
+            <View
+              style={[
+                styles.dot,
+                index === activeIndex && styles.activeDot,
+              ]}
+            />
+          </Pressable>
         ))}
       </View>
 
       {activeIndex === slides.length - 1 && (
-        <Pressable style={styles.button} onPress={() => router.push('/login')}>
-          <ThemedText type="defaultSemiBold">Get Started</ThemedText>
-        </Pressable>
+        <View style={styles.buttonWrapper} pointerEvents="box-none">
+          <Pressable style={styles.button} onPress={() => router.push('/login')}>
+            <ThemedText type="defaultSemiBold">Get Started</ThemedText>
+          </Pressable>
+        </View>
       )}
     </ThemedView>
   );
@@ -141,6 +158,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     marginTop: 32,
+    paddingVertical: 16,
+  },
+  dotWrapper: {
+    padding: 8,
   },
   dot: {
     width: 10,
@@ -151,9 +172,15 @@ const styles = StyleSheet.create({
   activeDot: {
     backgroundColor: '#FFD700',
   },
+  buttonWrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 32,
+    alignItems: 'center',
+    zIndex: 99,
+  },
   button: {
-    marginTop: 32,
-    alignSelf: 'center',
     paddingVertical: 14,
     paddingHorizontal: 32,
     borderRadius: 24,
